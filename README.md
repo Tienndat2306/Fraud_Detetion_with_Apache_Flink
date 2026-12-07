@@ -11,10 +11,15 @@ A production-grade, distributed stream processing pipeline built on **Apache Fli
 
 ---
 
-## 1. Demo / Screenshot / GIF
+## 1. Demo / Screenshots
 
+### Apache Flink Web UI (Dual-Sink Execution DAG)
 ![Flink Web UI Dashboard](results/flink_dashboard.png)
-*Figure 1: Real-time Flink Web UI Dashboard (`http://localhost:8081`) showing the Job execution DAG graph, TaskManagers, and finished pipeline.*
+*Figure 1: Apache Flink Web UI (`http://localhost:8081`) displaying the Dual-Sink execution DAG (`Source → R1/R3, R2, CEP R4 → CSV Sink + Kafka Sink`) after processing 2,000 transactions.*
+
+### Real-Time Fraud Alerts Dashboard (Next.js + FastAPI)
+![Real-Time Fraud Alerts Dashboard](results/dashboard_preview.png)
+*Figure 2: Real-time monitoring dashboard (`http://localhost:3000`) streaming Kafka alerts via Server-Sent Events (SSE), showing live KPIs, Kafka partition offsets, alert velocity timeline, rule distribution, top flagged accounts, and built-in model evaluation.*
 
 ---
 
@@ -35,6 +40,10 @@ A production-grade, distributed stream processing pipeline built on **Apache Fli
   * **Fault-Tolerant Checkpointing**: Periodic checkpointing (30s interval) for state snapshots, crash recovery, and exactly-once processing semantics.
   * **Automated Stateful Unit Testing**: Verified with Flink's `KeyedOneInputStreamOperatorTestHarness` to test timer firing, state isolation across keys, and watermark progression.
 
+* **Real-Time Monitoring Dashboard (Next.js + FastAPI)**:
+  * Consumes live JSON alerts from Apache Kafka (`fraud-alerts`) via FastAPI and streams updates to the React/Next.js frontend over **Server-Sent Events (SSE)** (with automatic CSV fallback when Kafka is offline).
+  * Displays live KPIs (`Transactions`, `Total Alerts`, `Flagged Accounts`, `Flagged Volume`, `Avg Alert`), a live **Kafka Monitor** (broker status & per-partition offsets `P0/P1/P2`), **Alert Velocity** area chart, **Rule Distribution** donut chart, **Top Accounts**, time-window filtering (`All` / `Last 5m`), and an integrated **Evaluation** tab (Precision, Recall, F1-Score, Confusion Matrix).
+
 * **Embedded Ground-Truth Generation & Evaluation Framework**:
   * Continuous synthetic transaction generator (`LabeledTransactionSource`) injecting realistic normal operations, out-of-order packet delays (`LATE_NORMAL`), and labeled fraud attack scenarios.
   * Dedicated offline evaluation script (`scripts/evaluate.py`) with 1-to-1 temporal nearest-neighbor bipartite matching between alerts and ground-truth records.
@@ -47,6 +56,7 @@ A production-grade, distributed stream processing pipeline built on **Apache Fli
 * **Message Broker**: [Apache Kafka](https://kafka.apache.org/) (running in modern **KRaft mode**, no Zookeeper required)
 * **Programming Languages**: Java 11 / 17, Python 3.8+
 * **Automated Testing**: JUnit 5, AssertJ, `flink-test-utils` (`KeyedOneInputStreamOperatorTestHarness`)
+* **Web Dashboard**: [Next.js 15](https://nextjs.org/) (React 19, TypeScript, Tailwind CSS) + [FastAPI](https://fastapi.tiangolo.com/) (SSE streaming & REST API)
 * **Data Processing & Metrics**: [Pandas](https://pandas.pydata.org/) (for offline evaluation)
 * **Build & Dependency Management**: Apache Maven 3.6+, Maven Wrapper (`mvnw`)
 * **Containerization / Orchestration**: Docker & Docker Compose (Flink JobManager, TaskManagers, and Kafka KRaft)
@@ -149,26 +159,47 @@ Run the job directly on an embedded Flink MiniCluster:
    python scripts/kafka_consumer.py
    ```
 
-4. **(Terminal 2) Run Flink Job with Kafka sink enabled:**
+4. **(Terminal 2) Submit Flink Job with Kafka sink enabled to the Docker Flink cluster:**
    ```powershell
-   .\mvnw.cmd compile exec:java -Dexec.mainClass="com.frauddetection.FraudDetectionJob" -Dexec.args="--kafka" -Prun-locally
+   docker exec -it flink-jobmanager flink run -d /opt/flink/target/frauddetection-0.1.jar --kafka-brokers kafka:29092
    ```
-   *(Or upload and submit `target/frauddetection-0.1.jar` directly via the Flink Web UI).*
+   *(Or run locally with `.\mvnw.cmd compile exec:java -Dexec.mainClass="com.frauddetection.FraudDetectionJob" -Dexec.args="--kafka" -Prun-locally`, or upload `target/frauddetection-0.1.jar` via the Flink Web UI).*
 
 5. **Stop the cluster when finished:**
    ```bash
    docker compose down
    ```
 
-### Method 4: Evaluate Detection Performance
+### Method 4: Run Real-Time Web Dashboard (Next.js + FastAPI)
 
-Once the job generates `output/ground-truth.csv` and `output/alerts.csv`, run:
+Monitor live Kafka alerts, partition offsets, charts, and evaluation metrics alongside the Flink Web UI:
+
+1. **(Terminal 1) Start the FastAPI backend (`http://localhost:8000`):**
+   ```powershell
+   pip install -r dashboard/backend/requirements.txt
+   python -m uvicorn main:app --app-dir dashboard/backend --host 0.0.0.0 --port 8000
+   ```
+
+2. **(Terminal 2) Start the Next.js frontend (`http://localhost:3000`):**
+   ```powershell
+   cd dashboard/frontend
+   npm install
+   npm run dev
+   ```
+
+3. **Open both UIs side by side:**
+   - **Flink Web UI**: [http://localhost:8081](http://localhost:8081)
+   - **Fraud Alerts Dashboard**: [http://localhost:3000](http://localhost:3000)
+
+### Method 5: Evaluate Detection Performance (CLI)
+
+Once the job generates `output/ground-truth.csv` and `output/alerts.csv`, you can either view results in the dashboard's **Evaluation** tab or run:
 
 ```bash
 python scripts/evaluate.py
 ```
 
-### Method 5: Run Stateful Unit Tests
+### Method 6: Run Stateful Unit Tests
 
 Verify timer semantics, state TTL, and anomaly evaluation independently:
 
@@ -183,6 +214,11 @@ Verify timer semantics, state TTL, and anomaly evaluation independently:
 ```text
 Fraud_Detetion_with_Apache_Flink/
 ├── .mvn/wrapper/                          # Maven Wrapper files
+├── dashboard/                             # Real-time Web Dashboard (FastAPI + Next.js)
+│   ├── backend/
+│   │   ├── main.py                        # FastAPI SSE/REST server, Kafka consumer & evaluation API
+│   │   └── requirements.txt               # Backend Python dependencies
+│   └── frontend/                          # Next.js 15 + React 19 + Tailwind CSS light dashboard
 ├── docs/                                  # Detailed project guides, benchmarks & design roadmaps
 ├── docker-compose.yml                     # Distributed cluster: Flink (JobManager + TaskManagers) + Kafka KRaft
 ├── mvnw.cmd                               # Maven Wrapper executable (Windows)
@@ -195,7 +231,8 @@ Fraud_Detetion_with_Apache_Flink/
 │   ├── ground-truth.csv                   # Ground-truth tagged transactions
 │   └── alerts.csv                         # Detected fraud alerts
 ├── results/                               # Benchmark run outputs & screenshots (*.csv git-ignored)
-│   ├── flink_dashboard.png                # Flink Web UI screenshot
+│   ├── flink_dashboard.png                # Flink Web UI Dual-Sink DAG screenshot
+│   ├── dashboard_preview.png              # Next.js + FastAPI Real-Time Dashboard screenshot
 │   ├── alerts_run1.csv                    # Baseline evaluation alerts
 │   └── ground-truth_run1.csv              # Baseline evaluation ground truth
 ├── src/

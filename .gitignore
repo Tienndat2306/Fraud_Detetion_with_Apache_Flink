@@ -132,4 +132,12 @@ results/*.csv
 !results/alerts_run1.csv
 !results/ground-truth_run1.csv
 
+# ==========================================
+# Next.js Dashboard
+# ==========================================
+node_modules/
+.next/
+*.tsbuildinfo
+
+
 
